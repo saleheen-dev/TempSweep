@@ -281,6 +281,8 @@ src/
   only OS it has actually run on.
 - **Emulator AVDs, the Android SDK and IDE caches are not touched.** An AVD is 20+ GB, and deleting it
   costs you the installed apps and your login state. That is not cache cleanup.
+- **Docker / WSL disk images are not touched.** They need `diskpart` compaction, not file deletion —
+  a `.vhdx` does not shrink just because you delete files inside it.
 - **Project build output (`app/build`, `dist`) is not touched**, for the same reason.
 - **How much it finds depends entirely on the machine.** A fresh install may find almost nothing; a
   machine that has run Android and Node builds for a year can find tens of GB. The screenshot above is
