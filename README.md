@@ -13,8 +13,8 @@
   <img alt="No Electron" src="https://img.shields.io/badge/Electron-none-critical">
 </p>
 
-Finds up to tens of GB of dev garbage — `%TEMP%`, `.gradle`, `.next`, `node_modules`, package stores —
-and clears it in **milliseconds instead of minutes**.
+Frees anywhere from a few MB to tens of GB — `%TEMP%`, `.gradle`, `.next`, `node_modules`, package
+stores — depending on how much build history the machine is carrying.
 
 <img src="docs/screenshot.png" width="820" alt="TempSweep">
 
@@ -60,7 +60,7 @@ Measured on one machine (13 targets, ~300 GB tree). The baseline is **my own fir
 another tool — the point is what made the difference, not a competitive benchmark.
 
 | Operation | First implementation | Final |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Scan, all 13 targets | 229,222 ms | **219 ms** |
 | `.next` discovery | 192,791 ms | **79 ms** |
 | User Temp scan | 414 ms | **18 ms** |
@@ -81,7 +81,7 @@ and skipped rather than aborting the run.
 ## 🧹 What it cleans
 
 | Target | Default |
-|---|---|
+| --- | --- |
 | User Temp (`%TEMP%`) | ✅ |
 | Windows Temp | ✅ |
 | `.gradle` cache | ✅ |
@@ -176,7 +176,7 @@ pnpm cache: 3522 files, 21.66 MB freed, 1 locked, 165 ms
 Two independent mechanisms, and both can be active:
 
 | | Behaviour |
-|---|---|
+| --- | --- |
 | In-app timer | Runs while the app is open, interval configurable (default 360 min) |
 | Windows Task Scheduler | Runs even when the app is closed — task `TempSweep Auto Clean`, calls `--silent` |
 
@@ -226,7 +226,7 @@ including a real-junction test that asserts a linked project survives a clean.
 looks like one:
 
 | Folder | Required |
-|---|---|
+| --- | --- |
 | `node_modules` | parent has `package.json` **and** the folder has a lockfile / `.pnpm` / contents |
 | `.next`, `.turbo`, `.nuxt`, `dist`, `build` | parent has `package.json` |
 
@@ -243,7 +243,7 @@ A random folder that happens to be called `node_modules` is ignored.
 <summary><b>The 11 tests</b></summary>
 
 | Test | Asserts |
-|---|---|
+| --- | --- |
 | `purge_never_follows_junction` | creates a real junction to a "victim" project; victim files survive |
 | `purge_refuses_protected_paths` | `C:\Windows` is refused |
 | `refuses_drive_root` | `C:\` is not accepted as a project root |
