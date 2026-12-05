@@ -13,19 +13,25 @@
   <img alt="No Electron" src="https://img.shields.io/badge/Electron-none-critical">
 </p>
 
-Finds tens of gigabytes of dev garbage — `%TEMP%`, `.gradle`, `.next`, `node_modules`, package stores —
+Finds up to tens of GB of dev garbage — `%TEMP%`, `.gradle`, `.next`, `node_modules`, package stores —
 and clears it in **milliseconds instead of minutes**.
 
 <img src="docs/screenshot.png" width="820" alt="TempSweep">
+
+<sub>Above: a clean of 89.33 MB in 330 ms. A scan of the same tree takes ~219 ms; an actual delete takes ~2 s.</sub>
 
 </div>
 
 ---
 
-- **Blazing fast.** A full sweep of 13 targets on a ~300 GB tree takes **219 ms**, not 4 minutes.
-- **No Electron, no JavaScript, no webview.** Native `egui` window, one 11 MB exe, nothing to install.
+- **Fast scan.** Measuring all 13 targets on a ~300 GB tree takes **219 ms**. An actual delete of
+  everything it found runs around **2 s** — they are different operations and the numbers below are
+  labelled accordingly.
+- **No Electron, no JavaScript, no webview.** One 11 MB exe, nothing to install. (`egui` draws its own
+  widgets — it is not Win32/WinUI. See [limitations](#-known-limitations).)
 - **Junction-safe by design.** It refuses to delete through symlinks, junctions, `.git`, system paths
-  or your Documents — the exact way a "cache cleaner" wipes a codebase. Every guard has a test.
+  or your Documents. A `robocopy` purge without `/xj` is how four of my own repos got emptied — that is
+  the specific failure this is built against. Every guard has a test.
 - **Per-target control.** Clean one row, clean everything, or dry-run and see the numbers first.
 - **Free and open source** (MIT). No account, no telemetry, no paid tier.
 
@@ -40,8 +46,9 @@ the app a few times a day for a week and you have handed your SSD several gigaby
 Turborepo build writes a fresh `.next` / `.turbo`. Every branch gets its own `node_modules`. npm, pnpm
 and uv each keep a store. And `%TEMP%` quietly collects a browser profile from every automation run.
 
-Windows' own Disk Cleanup doesn't know any of it exists, and doing it by hand is one `robocopy` away
-from deleting something you need.
+Windows' own Disk Cleanup does clear `%TEMP%` and the Recycle Bin — but it has no idea what `.gradle`,
+`.next`, `.turbo` or `node_modules` are, and it won't tell you what each one costs. Doing it by hand is
+one `robocopy` away from deleting something you need.
 
 TempSweep measures every known cache location in parallel, shows you the bytes, and removes exactly
 the whitelisted paths — nothing else. Project build output (`app/build`, `dist`) is deliberately left
@@ -49,13 +56,18 @@ alone: clearing it only buys back a few GB in exchange for another full compile.
 
 ## ⚡ Performance
 
-Measured on a real machine (13 targets, ~300 GB tree):
+Measured on one machine (13 targets, ~300 GB tree). The baseline is **my own first version**, not
+another tool — the point is what made the difference, not a competitive benchmark.
 
-| | First implementation | Final |
+| Operation | First implementation | Final |
 |---|---:|---:|
-| Full run | 229,222 ms | **219 ms** |
+| Scan, all 13 targets | 229,222 ms | **219 ms** |
 | `.next` discovery | 192,791 ms | **79 ms** |
-| User Temp | 414 ms | **18 ms** |
+| User Temp scan | 414 ms | **18 ms** |
+| Actual delete (789 MB across 13 targets) | — | **2,122 ms** |
+
+"Scan" means enumeration and sizing only. Deleting is a separate pass, measured separately — a scan of
+a 300 GB tree and a clean of 89 MB are not comparable numbers.
 
 Two things made the difference:
 
@@ -200,8 +212,8 @@ including a real-junction test that asserts a linked project survives a clean.
 **Hard refusals** — the cleaner will not run, and will not touch a path, when:
 
 1. **Junctions / symlinks** — traversal never enters a reparse point, and a target that *is* one is
-   refused outright. This is the classic way a "cache cleaner" wipes a codebase: a link inside
-   `%TEMP%` or a package store pointing back into a project.
+   refused outright. A link inside `%TEMP%` or a package store pointing back into a project is exactly
+   how my own `robocopy` purge without `/xj` emptied four repos — no commercial cleaner required.
 2. **Protected paths** — drive roots (`C:\`), `C:\Windows`, `C:\Program Files*`, `C:\ProgramData`,
    `C:\Recovery`, `C:\System Volume Information`, anything inside `.git`, the user profile root
    itself, and `Documents` / `Desktop` / `Downloads` / `Pictures` / `Videos` / `Music` / `OneDrive`.
@@ -258,6 +270,34 @@ src/
 ├── config.rs    settings load/save, default project roots
 └── schedule.rs  Windows Task Scheduler integration
 ```
+
+## ⚠️ Known limitations
+
+- **The GUI is not native Win32/WinUI.** `egui` draws its own widgets, so it does not inherit Windows
+  theming, high-contrast mode, or full IME behaviour the way a native control would. It is small and
+  portable, not native-looking.
+- **Unsigned binary.** SmartScreen will warn — there is no code-signing certificate behind this.
+- **Windows only, tested on Windows 11 only.** Nothing in the code is Win11-specific, but that is the
+  only OS it has actually run on.
+- **Emulator AVDs, the Android SDK and IDE caches are not touched.** An AVD is 20+ GB, and deleting it
+  costs you the installed apps and your login state. That is not cache cleanup.
+- **Project build output (`app/build`, `dist`) is not touched**, for the same reason.
+- **How much it finds depends entirely on the machine.** A fresh install may find almost nothing; a
+  machine that has run Android and Node builds for a year can find tens of GB. The screenshot above is
+  a real 89 MB run, not a best case.
+- **`node_modules` cleaning is opt-in** and off by default.
+
+## 🧑‍💻 How this was built
+
+**Vibecoded.** An AI coding agent wrote most of the code; I directed the work and reviewed it.
+
+What I actually controlled: the scope, the safety model, and the verification. Every guard in the
+[safety model](#-safety-model) is covered by a test — including one that creates a real junction to a
+"victim" project and asserts it survives a clean. The junction, protected-path and path-escape
+behaviour was checked against real file trees before release, not only in unit tests.
+
+Saying this up front, because the alternative — letting someone dig it out of the commit history — is
+worse for everyone involved.
 
 ## 📄 License
 
