@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod cleaner;
 mod config;
 mod safety;
@@ -700,6 +702,20 @@ fn run_one(id: &str, force_dry: bool) -> i32 {
 }
 
 fn main() -> eframe::Result<()> {
+    // This is a GUI-subsystem binary, so Windows gives it no console. When the
+    // user passes a CLI flag we attach to the calling terminal so println!
+    // output is visible instead of vanishing.
+    #[cfg(windows)]
+    {
+        if std::env::args().skip(1).any(|a| a.starts_with("--")) {
+            unsafe {
+                windows_sys::Win32::System::Console::AttachConsole(
+                    windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+                );
+            }
+        }
+    }
+
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     let force_dry = has("--dry-run");
