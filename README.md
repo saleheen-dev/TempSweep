@@ -36,7 +36,8 @@ stores — depending on how much build history the machine is carrying.
 - **Free and open source** (MIT). No account, no telemetry, no paid tier.
 
 > ⚠️ This tool **deletes files**. Read the [Safety model](#-safety-model) before your first real run,
-> and do a dry run first. `node_modules` cleaning is off by default on purpose.
+> and do a dry run first. **Nothing is deleted by default** — every target starts unticked and
+> auto-clean is off until you enable it.
 
 ## 🤔 Why
 
@@ -80,24 +81,27 @@ and skipped rather than aborting the run.
 
 ## 🧹 What it cleans
 
-| Target | Default |
+| Target | Destructive? |
 | --- | --- |
-| User Temp (`%TEMP%`) | ✅ |
-| Windows Temp | ✅ |
-| `.gradle` cache | ✅ |
-| npm cache (`_cacache`) | ✅ |
-| pnpm store | ✅ |
-| pnpm cache | ✅ |
-| uv (Python) cache | ✅ |
-| `~/.cache` (codex, opencode, huggingface) | ✅ |
-| Browser caches (Chrome / Edge / Firefox) | ✅ |
-| Crash dumps | ✅ |
-| Recycle Bin | ✅ |
-| Next.js `.next` caches | ✅ |
-| Turborepo `.turbo` caches | ✅ |
-| `node_modules` (all projects) | ⬜ off — destructive |
+| User Temp (`%TEMP%`) | — |
+| Windows Temp | — |
+| `.gradle` cache | — |
+| npm cache (`_cacache`) | — |
+| pnpm store | — |
+| pnpm cache | — |
+| uv (Python) cache | — |
+| `~/.cache` (codex, opencode, huggingface) | — |
+| Browser caches (Chrome / Edge / Firefox) | — |
+| Crash dumps | — |
+| Recycle Bin | ⚠️ destroys files you may still want back |
+| Next.js `.next` caches | — |
+| Turborepo `.turbo` caches | — |
+| `node_modules` (all projects) | ⚠️ reinstall needed |
 
-Every row is a checkbox. Nothing outside the whitelisted paths is ever touched.
+**Every target starts unticked.** Nothing is scanned, cleaned or auto-cleaned until you tick it.
+The ticked rows are exactly what `Clean Now`, the in-app timer and the scheduled task will delete —
+and the Auto-clean settings section lists them by name. Nothing outside the whitelisted paths is
+ever touched.
 
 ## 💻 Install
 
@@ -137,7 +141,7 @@ target-dir = "D:\\cargo-target\\tempsweep"   # any path you like
 
 ```bash
 tempsweep.exe                        # GUI
-tempsweep.exe --silent               # clean all enabled targets, per-target summary
+tempsweep.exe --silent               # what the scheduled task runs; no-op unless auto-clean is enabled
 tempsweep.exe --list                 # list target ids, existence and enabled state
 tempsweep.exe --clean <id>           # clean exactly one target (same as the row button)
 tempsweep.exe --dry-run              # with --silent or --clean: report only, delete nothing
@@ -159,7 +163,8 @@ $ tempsweep.exe --clean pnpm_cache
 pnpm cache: 3522 files, 21.66 MB freed, 1 locked, 165 ms
 ```
 
-`--silent` is what the scheduled task calls, and it doubles as an end-to-end smoke test.
+`--silent` is what the scheduled task calls. It refuses to delete anything unless auto-clean is
+enabled in the settings, so a leftover task can never clean silently behind your back.
 
 ## 🖥️ The app
 
@@ -173,14 +178,17 @@ pnpm cache: 3522 files, 21.66 MB freed, 1 locked, 165 ms
 
 ## ⏰ Auto-clean
 
-Two independent mechanisms, and both can be active:
+**Auto-clean is off by default.** A fresh install never deletes anything on its own — you opt in
+with the **Auto-clean** checkbox in Settings, and the panel then lists by name exactly which ticked
+targets it will delete. Turning the checkbox off unregisters the scheduled task.
 
 | | Behaviour |
 | --- | --- |
 | In-app timer | Runs while the app is open, interval configurable (default 360 min) |
 | Windows Task Scheduler | Runs even when the app is closed — task `TempSweep Auto Clean`, calls `--silent` |
 
-Register / unregister from the app's **Settings** panel, or directly:
+Both mechanisms only exist while auto-clean is enabled; `--silent` itself is a no-op unless
+auto-clean is on. Register / unregister from the app's **Settings** panel, or directly:
 
 ```bash
 schtasks /Create /TN "TempSweep Auto Clean" /TR "\"C:\path\tempsweep.exe\" --silent" /SC MINUTE /MO 360 /F
@@ -193,12 +201,12 @@ Stored as JSON at `%APPDATA%\tempsweep\tempsweep\config\config.json`:
 
 ```json
 {
-  "enabled": { "user_temp": true, "node_modules": false },
+  "enabled": { "user_temp": false, "gradle": false, "node_modules": false },
   "project_roots": ["D:\\Projects"],
   "custom_folders": [],
-  "auto_enabled": true,
+  "auto_enabled": false,
   "auto_interval_minutes": 360,
-  "clean_on_start": true,
+  "clean_on_start": false,
   "dry_run": false,
   "use_task_scheduler": true
 }

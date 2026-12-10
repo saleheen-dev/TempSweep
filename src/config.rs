@@ -20,6 +20,8 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
+        // Every target starts OFF. A fresh install must not delete anything
+        // until the user explicitly ticks it — auto-clean included.
         let mut enabled = HashMap::new();
         for id in [
             "user_temp",
@@ -34,14 +36,11 @@ impl Default for Settings {
             "crash_dumps",
             "next_cache",
             "turbo_cache",
+            "node_modules",
+            "recycle_bin",
         ] {
-            enabled.insert(id.to_string(), true);
+            enabled.insert(id.to_string(), false);
         }
-        // Not cache: these hold data the user may still want back, so they are
-        // opt-in. Emptying the Recycle Bin is not something a cleaner should do
-        // on a first run.
-        enabled.insert("node_modules".to_string(), false);
-        enabled.insert("recycle_bin".to_string(), false);
 
         Settings {
             enabled,
@@ -103,16 +102,27 @@ mod tests {
         assert!(!s.clean_on_start, "clean_on_start must default to false");
     }
 
+    /// Nothing may be deleted until the user opts in: every target, cache or
+    /// not, starts off on a fresh install.
     #[test]
-    fn cache_targets_are_on_by_default() {
+    fn all_targets_start_off() {
         let s = Settings::default();
-        for id in ["user_temp", "gradle", "npm_cache", "browser_cache"] {
+        for id in [
+            "user_temp",
+            "windows_temp",
+            "gradle",
+            "npm_cache",
+            "browser_cache",
+            "recycle_bin",
+            "node_modules",
+        ] {
             assert_eq!(
                 s.enabled.get(id),
-                Some(&true),
-                "{id} should be enabled by default"
+                Some(&false),
+                "{id} must default to false"
             );
         }
+        assert!(!s.auto_enabled, "auto-clean must default to false");
     }
 
     /// No guessing. A fresh install must not point the `.next` / `.turbo` /

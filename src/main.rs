@@ -297,6 +297,13 @@ impl App {
         let cleaning_id = self.cleaning_id.clone();
         let mut intent: Option<Intent> = None;
 
+        ui.label(
+            egui::RichText::new(
+                "Tick what TempSweep may delete — nothing is ticked on a fresh install.",
+            )
+            .small()
+            .color(egui::Color32::GRAY),
+        );
         egui::ScrollArea::vertical()
             .id_salt("target_list")
             .auto_shrink([false, false])
@@ -378,57 +385,141 @@ impl App {
 
     fn settings_panel(&mut self, ui: &mut egui::Ui, save: &mut bool) {
         ui.add_space(4.0);
+        let enabled_labels: Vec<String> = self
+            .targets
+            .iter()
+            .filter(|t| t.enabled)
+            .map(|t| t.label.clone())
+            .collect();
+        let any_targets = !enabled_labels.is_empty();
+
         ui.horizontal(|ui| {
-            ui.label("Auto-clean every");
             if ui
-                .add(
-                    egui::DragValue::new(&mut self.settings.auto_interval_minutes)
-                        .range(1..=1440)
-                        .suffix(" min"),
-                )
-                .changed()
-            {
-                *save = true;
-            }
-            if ui
-                .checkbox(&mut self.settings.auto_enabled, "enabled")
+                .checkbox(&mut self.settings.auto_enabled, "Auto-clean")
                 .changed()
             {
                 *save = true;
                 if self.settings.auto_enabled {
                     self.last_clean = Some(Instant::now());
+                } else if self.task_registered {
+                    // Master switch off: a registered task must not keep deleting.
+                    match schedule::unregister() {
+                        Ok(()) => {
+                            self.task_registered = schedule::is_registered();
+                            self.status =
+                                "Auto-clean off — background task unregistered.".to_string();
+                        }
+                        Err(e) => self.status = format!("Task error: {e}"),
+                    }
                 }
             }
+            ui.label(
+                egui::RichText::new(
+                    "off by default — nothing is deleted automatically until you turn this on",
+                )
+                .small()
+                .color(egui::Color32::GRAY),
+            );
         });
 
-        ui.horizontal(|ui| {
-            ui.label("Task Scheduler:");
-            let label = if self.task_registered {
-                "Unregister"
-            } else {
-                "Register"
-            };
-            if ui.button(label).clicked() {
-                let exe = std::env::current_exe().unwrap_or_default();
-                let res = if self.task_registered {
-                    schedule::unregister()
-                } else {
-                    schedule::register(&exe, self.settings.auto_interval_minutes)
-                };
-                match res {
-                    Ok(()) => {
-                        self.task_registered = schedule::is_registered();
-                        self.status = if self.task_registered {
-                            "Task registered — runs even when the app is closed.".to_string()
-                        } else {
-                            "Task unregistered.".to_string()
-                        };
+        if self.settings.auto_enabled {
+            ui.horizontal(|ui| {
+                ui.label("Auto-delete every");
+                let interval_changed = ui
+                    .add(
+                        egui::DragValue::new(&mut self.settings.auto_interval_minutes)
+                            .range(1..=1440)
+                            .suffix(" min"),
+                    )
+                    .changed();
+                if interval_changed {
+                    *save = true;
+                    if self.task_registered {
+                        // /F overwrites the task so the new interval applies.
+                        let exe = std::env::current_exe().unwrap_or_default();
+                        if let Err(e) =
+                            schedule::register(&exe, self.settings.auto_interval_minutes)
+                        {
+                            self.status = format!("Task error: {e}");
+                        }
                     }
-                    Err(e) => self.status = format!("Task error: {e}"),
                 }
+            });
+
+            if any_targets {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Auto-clean will permanently delete: {}",
+                        enabled_labels.join(", ")
+                    ))
+                    .small()
+                    .color(egui::Color32::from_rgb(220, 170, 90)),
+                );
+            } else {
+                ui.colored_label(
+                    egui::Color32::from_rgb(240, 90, 90),
+                    "No targets ticked — auto-clean would delete nothing. Tick targets below first.",
+                );
             }
+
+            ui.horizontal(|ui| {
+                let label = if self.task_registered {
+                    "Stop running in the background"
+                } else {
+                    "Also run when the app is closed (Task Scheduler)"
+                };
+                if ui
+                    .add_enabled(any_targets, egui::Button::new(label))
+                    .clicked()
+                {
+                    let exe = std::env::current_exe().unwrap_or_default();
+                    let res = if self.task_registered {
+                        schedule::unregister()
+                    } else {
+                        schedule::register(&exe, self.settings.auto_interval_minutes)
+                    };
+                    match res {
+                        Ok(()) => {
+                            self.task_registered = schedule::is_registered();
+                            self.status = if self.task_registered {
+                                format!(
+                                    "Background task registered — deletes {} every {} min, even when the app is closed.",
+                                    enabled_labels.join(", "),
+                                    self.settings.auto_interval_minutes
+                                )
+                            } else {
+                                "Background task unregistered.".to_string()
+                            };
+                        }
+                        Err(e) => self.status = format!("Task error: {e}"),
+                    }
+                }
+            });
+        } else if self.task_registered {
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    egui::Color32::from_rgb(220, 170, 90),
+                    "A background task is still registered — it deletes nothing while auto-clean is off.",
+                );
+                if ui.button("Unregister task").clicked() {
+                    match schedule::unregister() {
+                        Ok(()) => {
+                            self.task_registered = schedule::is_registered();
+                            self.status = "Background task unregistered.".to_string();
+                        }
+                        Err(e) => self.status = format!("Task error: {e}"),
+                    }
+                }
+            });
+        }
+
+        ui.horizontal(|ui| {
             if ui
-                .checkbox(&mut self.settings.clean_on_start, "clean on start")
+                .add_enabled(
+                    any_targets,
+                    egui::Checkbox::new(&mut self.settings.clean_on_start, "clean on app start"),
+                )
+                .on_disabled_hover_text("Tick at least one target first")
                 .changed()
             {
                 *save = true;
@@ -626,6 +717,12 @@ impl eframe::App for App {
 
 fn run_silent(force_dry: bool) -> i32 {
     let settings = config::load();
+    // The scheduled task calls this. If auto-clean is off, a stale task must
+    // not delete anything.
+    if !settings.auto_enabled {
+        println!("Auto-clean is OFF — nothing was deleted. Turn it on in the app's settings.");
+        return 0;
+    }
     let targets = build_targets(&settings.project_roots);
     let picked: Vec<Target> = targets
         .into_iter()
